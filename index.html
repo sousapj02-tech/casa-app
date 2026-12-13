@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>CASA</title>
+<meta name="theme-color" content="#2952c4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CASA">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  html,body{margin:0;height:100%;background:#f3f4f7;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#18202e}
+  #app{position:fixed;inset:0;width:100%;height:100%;border:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box;background:#f3f4f7}
+  .ecra{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:28px;text-align:center;background:#f3f4f7;z-index:5;transition:opacity .3s}
+  .ecra.fora{opacity:0;pointer-events:none}
+  .ecra img{width:96px;height:96px;border-radius:24px;box-shadow:0 10px 30px #2952c455}
+  .ecra h1{margin:0;font-size:22px}.ecra p{margin:0;color:#667085;font-size:14px;max-width:340px;line-height:1.45}
+  .roda{width:26px;height:26px;border:3px solid #2952c4;border-right-color:transparent;border-radius:50%;animation:r .8s linear infinite}
+  @keyframes r{to{transform:rotate(360deg)}}
+  .btn{display:block;width:100%;max-width:320px;padding:14px;border-radius:12px;border:1px solid #2952c4;background:#2952c4;color:#fff;font:600 15px inherit;font-family:inherit;text-decoration:none;cursor:pointer}
+  .btn.light{background:#fff;color:#2952c4;border-color:#d8deea}
+  input{width:100%;max-width:320px;box-sizing:border-box;padding:13px;border-radius:12px;border:1px solid #d8deea;font-size:14px}
+  .hidden{display:none!important}
+  @media (prefers-color-scheme:dark){html,body,.ecra,#app{background:#0f1420;color:#e8ecf3}.ecra p{color:#98a2b5}.btn.light{background:#171e2c}input{background:#171e2c;color:#e8ecf3;border-color:#2a3346}}
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+<!-- 1) A carregar -->
+<div class="ecra" id="aCarregar"><img src="icons/icon-192.png" alt=""><div class="roda"></div><p id="msgCarregar">A abrir a CASA…</p></div>
+<!-- 2) Primeira utilização: pedir o link -->
+<div class="ecra hidden" id="configurar"><img src="icons/icon-192.png" alt=""><h1>Bem-vindo à CASA</h1>
+  <p>Cola o link da tua CASA (termina em <b>/exec</b>). Só é pedido uma vez neste aparelho.</p>
+  <input id="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+  <button class="btn" id="guardar">Guardar e abrir</button></div>
+<!-- 3) Ajuda se a CASA não abrir dentro da app -->
+<div class="ecra hidden" id="ajuda"><img src="icons/icon-192.png" alt=""><h1>A CASA não abriu</h1>
+  <p>Normalmente é preciso iniciar sessão na conta Google neste aparelho, ou o telemóvel bloqueia o ecrã inteiro (acontece no iPhone).</p>
+  <a class="btn" id="entrar" target="_blank" rel="noopener">Iniciar sessão Google e voltar</a>
+  <button class="btn light" id="tentar">Tentar de novo</button>
+  <button class="btn light" id="direto">Abrir sempre sem ecrã inteiro</button>
+  <button class="btn light" id="mudar">Alterar o link da CASA</button></div>
+<iframe id="app" title="CASA" allow="web-share; clipboard-write" class="hidden"></iframe>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var LS_URL = 'casa_pwa_url', LS_MODO = 'casa_pwa_modo';
+  var valido = function(u){ return /^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/s\/[\w-]+\/exec/.test(u || ''); };
+  var url = (typeof CASA_URL === 'string' && valido(CASA_URL)) ? CASA_URL : (localStorage.getItem(LS_URL) || '');
+  var ok = false, temporizador = null;
+
+  function mostrar(id){ ['aCarregar','configurar','ajuda'].forEach(function(x){ $(x).classList.toggle('hidden', x !== id); $(x).classList.remove('fora'); }); }
+  function abrir(){
+    if (!valido(url)) { mostrar('configurar'); return; }
+    if (localStorage.getItem(LS_MODO) === 'direto') { location.replace(url); return; }
+    ok = false; mostrar('aCarregar'); $('msgCarregar').textContent = 'A abrir a CASA…';
+    var f = $('app'); f.classList.remove('hidden'); f.src = url;
+    clearTimeout(temporizador);
+    setTimeout(function(){ if (!ok) $('msgCarregar').textContent = 'Ainda a carregar… (o Google pode demorar uns segundos)'; }, 6000);
+    temporizador = setTimeout(function(){ if (!ok) { $('entrar').href = url; mostrar('ajuda'); } }, 20000);
+  }
+  // A CASA (versão 1.8 ou superior) avisa quando abriu com sucesso.
+  window.addEventListener('message', function(e){
+    if (!/\.googleusercontent\.com$|^https:\/\/script\.google\.com$/.test(e.origin)) return;
+    if (e.data && e.data.casa === 'ok') { ok = true; clearTimeout(temporizador); $('aCarregar').classList.add('fora'); setTimeout(function(){ $('aCarregar').classList.add('hidden'); }, 300); }
+  });
+  $('guardar').onclick = function(){
+    var u = $('url').value.trim();
+    if (!valido(u)) { $('url').focus(); $('url').style.borderColor = '#c0392b'; return; }
+    url = u; localStorage.setItem(LS_URL, u); abrir();
+  };
+  $('tentar').onclick = abrir;
+  $('direto').onclick = function(){ localStorage.setItem(LS_MODO, 'direto'); location.replace(url); };
+  $('mudar').onclick = function(){ localStorage.removeItem(LS_URL); localStorage.removeItem(LS_MODO); $('url').value = url; $('app').classList.add('hidden'); mostrar('configurar'); };
+  // Voltar à app depois de iniciar sessão: tenta de novo automaticamente.
+  document.addEventListener('visibilitychange', function(){ if (document.visibilityState === 'visible' && !ok && !$('ajuda').classList.contains('hidden')) abrir(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function(){});
+  abrir();
+})();
+</script>
+</body>
+</html>
